@@ -1,0 +1,5 @@
+**
+!/*.py
+!/*.lean
+!.gitignore
+!flake.nix
