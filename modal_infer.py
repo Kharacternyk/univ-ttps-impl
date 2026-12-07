@@ -9,6 +9,20 @@ from modal_train import checkpoints, datasets, image
 app = modal.App("univ-ttps-infer")
 
 
+def load_model():
+    from torch import load
+
+    from codec import Codec
+
+    checkpoints.reload()
+    checkpoint = find_checkpoint(
+        Path("/checkpoints/here-we-go-again"), None, files=("model.pt",)
+    )
+    model = Codec(channel_count=64).cuda().eval()
+    model.load_state_dict(load(checkpoint, map_location="cpu", weights_only=True))
+    return model
+
+
 @app.function(
     image=image,
     gpu="L40S",
@@ -16,20 +30,14 @@ app = modal.App("univ-ttps-infer")
     include_source=False,
 )
 def reconstruct(index: int) -> tuple[bytes, bytes]:
-    from torch import inference_mode, load
+    from torch import inference_mode
     from torchaudio import save
 
-    from codec import Codec
     from dataset import MAD
 
     datasets.reload()
-    checkpoints.reload()
     waveform, sample_rate, _ = MAD("/datasets/mad", split="test")[index]
-    checkpoint = find_checkpoint(
-        Path("/checkpoints/here-we-go-again"), None, files=("model.pt",)
-    )
-    model = Codec(channel_count=64).cuda().eval()
-    model.load_state_dict(load(checkpoint, map_location="cpu", weights_only=True))
+    model = load_model()
     with inference_mode():
         output, _ = model(waveform.unsqueeze(0).cuda())
 
